@@ -16,10 +16,10 @@ jobs:
 
       - id: get-latest-release
         name: Get Latest Release Information
-        uses: ophiosdev/github-action-latest-release@master
-        with:
-          repository: betacraftuk/legacyfix
-
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "realese=$(gh api repos/betacraftuk/legacyfix/releases/latest --jq '.tag_name')" >> "$GITHUB_OUTPUT"
       - id: check-version
         name: Check if version has changed
         run: |
