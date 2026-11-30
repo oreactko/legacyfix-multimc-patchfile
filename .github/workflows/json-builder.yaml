@@ -23,6 +23,7 @@ jobs:
       - id: check-version
         name: Check if version has changed
         run: |
+          echo "Latest release version: ${{ steps.get-latest-release.outputs.realese }}"
           if [ "${{ steps.get-latest-release.outputs.realese }}" != "$(cat version)" ]; then
             echo "Version has changed. Starting build process."
             echo "new_release=true" >> "$GITHUB_OUTPUT"
