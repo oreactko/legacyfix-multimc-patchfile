@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "+agents": [
+    {
+      "downloads": {
+        "artifact": {
+          "sha1": "{{sha1}}",
+          "size": {{size}},
+          "url": "https://github.com/betacraftuk/legacyfix/releases/download/{{version}}/legacyfix-{{version}}.jar"
+        }
+      },
+      "name": "uk.betacraft:legacyfix:{{version}}"
+    }
+  ],
+  "mainClass": "uk.betacraft.legacyfix.applet.AppletLauncher",
+  "requires": [
+    {
+      "uid": "net.minecraft"
+    }
+  ],
+  "uid": "uk.betacraft.legacyfix",
+  "name": "LegacyFix",
+  "version": "{{version}}"
+}

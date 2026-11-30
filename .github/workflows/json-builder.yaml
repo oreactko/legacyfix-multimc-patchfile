@@ -1,0 +1,86 @@
+name: MultiMC JSON Component Builder for LegacyFix
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+jobs:
+  watch-legacyfix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - id: get-latest-release
+        name: Get Latest Release Information
+        uses: ophiosdev/github-action-latest-release@master
+        with:
+          repository: betacraftuk/legacyfix
+
+      - id: check-version
+        name: Check if version has changed
+        run: |
+          if [ "${{ steps.get-latest-release.outputs.realese }}" != "$(cat version)" ]; then
+            echo "Version has changed. Starting build process."
+            echo "new_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            echo "Version has not changed. Exiting."
+            echo "new_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+      - id: download-release
+        if: steps.check-version.outputs.new_release == 'true'
+        name: Download Latest Release
+        uses: Legion2/download-release-action@v2.1.0
+        with:
+          repository: betacraftuk/legacyfix
+          tag: ${{ steps.get-latest-release.outputs.realese }}
+          file: legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar
+
+      - name: Build JSON Component
+        if: steps.check-version.outputs.new_release == 'true'
+        env:
+          version: ${{ steps.get-latest-release.outputs.realese }}
+        run: |
+          sha1=$(sha1sum legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar | awk '{ print $1 }')
+          size=$(stat -c%s "legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar")
+          sed -e "s/{{sha1}}/$sha1/" -e "s/{{size}}/$size/" -e "s/{{version}}/$version/" template/uk.betacraft.legacyfix.json > uk.betacraft.legacyfix.json
+          echo ${version} > version
+          cat uk.betacraft.legacyfix.json
+
+      - name: Update Version File
+        if: steps.check-version.outputs.new_release == 'true'
+        env:
+          version: ${{ steps.get-latest-release.outputs.realese }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Update LegacyFix JSON to ${version}"
+          git push
+
+      - name: Check JSON Component
+        if: steps.check-version.outputs.new_release == 'true'
+        run: |
+          cat uk.betacraft.legacyfix.json | jq .
+
+      - name: Release JSON Component
+        if: steps.check-version.outputs.new_release == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: uk.betacraft.legacyfix.json
+          tag_name: "${{ steps.get-latest-release.outputs.realese }}"
+          name: "LegacyFix JSON Component ${{ steps.get-latest-release.outputs.realese }}"
+
+          token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
