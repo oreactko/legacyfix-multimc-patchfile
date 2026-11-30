@@ -50,7 +50,7 @@ jobs:
         run: |
           sha1=$(sha1sum legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar | awk '{ print $1 }')
           size=$(stat -c%s "legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar")
-          sed -e "s/{{sha1}}/$sha1/" -e "s/{{size}}/$size/" -e "s/{{version}}/$version/" template/uk.betacraft.legacyfix.json > uk.betacraft.legacyfix.json
+          sed -e "s/{{sha1}}/$sha1/g" -e "s/{{size}}/$size/g" -e "s/{{version}}/$version/g" template/uk.betacraft.legacyfix.json > uk.betacraft.legacyfix.json
           echo ${version} > version
           cat uk.betacraft.legacyfix.json
 
