@@ -7,6 +7,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: json-builder
+  cancel-in-progress: false
 jobs:
   watch-legacyfix:
     runs-on: ubuntu-latest
@@ -19,12 +23,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "realese=$(gh api repos/betacraftuk/legacyfix/releases/latest --jq '.tag_name')" >> "$GITHUB_OUTPUT"
+          echo "release=$(gh api repos/betacraftuk/legacyfix/releases/latest --jq '.tag_name')" >> "$GITHUB_OUTPUT"
       - id: check-version
         name: Check if version has changed
         run: |
-          echo "Latest release version: ${{ steps.get-latest-release.outputs.realese }}"
-          if [ "${{ steps.get-latest-release.outputs.realese }}" != "$(cat version)" ]; then
+          echo "Latest release version: ${{ steps.get-latest-release.outputs.release }}"
+          if [ "${{ steps.get-latest-release.outputs.release }}" != "$(cat version)" ]; then
             echo "Version has changed. Starting build process."
             echo "new_release=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -37,37 +41,21 @@ jobs:
       - id: download-release
         if: steps.check-version.outputs.new_release == 'true'
         name: Download Latest Release
-        uses: Legion2/download-release-action@v2.1.0
-        with:
-          repository: betacraftuk/legacyfix
-          tag: ${{ steps.get-latest-release.outputs.realese }}
-          file: legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download ${{ steps.get-latest-release.outputs.release }} --repo betacraftuk/legacyfix --pattern "legacyfix-${{ steps.get-latest-release.outputs.release }}.jar"
 
       - name: Build JSON Component
         if: steps.check-version.outputs.new_release == 'true'
         env:
-          version: ${{ steps.get-latest-release.outputs.realese }}
+          version: ${{ steps.get-latest-release.outputs.release }}
         run: |
-          sha1=$(sha1sum legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar | awk '{ print $1 }')
-          size=$(stat -c%s "legacyfix-${{ steps.get-latest-release.outputs.realese }}.jar")
+          sha1=$(sha1sum legacyfix-${{ steps.get-latest-release.outputs.release }}.jar | awk '{ print $1 }')
+          size=$(stat -c%s "legacyfix-${{ steps.get-latest-release.outputs.release }}.jar")
           sed -e "s/{{sha1}}/$sha1/g" -e "s/{{size}}/$size/g" -e "s/{{version}}/$version/g" template/uk.betacraft.legacyfix.json > uk.betacraft.legacyfix.json
           echo ${version} > version
           cat uk.betacraft.legacyfix.json
-
-      - name: Update Version File
-        if: steps.check-version.outputs.new_release == 'true'
-        env:
-          version: ${{ steps.get-latest-release.outputs.realese }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
-            exit 0
-          fi
-          git commit -m "Update LegacyFix JSON to ${version}"
-          git push
 
       - name: Check JSON Component
         if: steps.check-version.outputs.new_release == 'true'
@@ -79,9 +67,24 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: uk.betacraft.legacyfix.json
-          tag_name: "${{ steps.get-latest-release.outputs.realese }}"
-          name: "LegacyFix JSON Component ${{ steps.get-latest-release.outputs.realese }}"
+          tag_name: "${{ steps.get-latest-release.outputs.release }}"
+          name: "LegacyFix JSON Component ${{ steps.get-latest-release.outputs.release }}"
 
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update Version File
+        if: steps.check-version.outputs.new_release == 'true'
+        env:
+          version: ${{ steps.get-latest-release.outputs.release }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Update LegacyFix JSON to ${version}"
+          git push
