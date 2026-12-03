@@ -11,56 +11,73 @@ permissions:
 concurrency:
   group: json-builder
   cancel-in-progress: false
+
 jobs:
   watch-legacyfix:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-
       - id: get-latest-release
         name: Get Latest Release Information
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "release=$(gh api repos/betacraftuk/legacyfix/releases/latest --jq '.tag_name')" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          release="$(gh api repos/betacraftuk/legacyfix/releases/latest --jq '.tag_name')"
+          if [[ -z "$release" ]]; then
+            echo "Latest release has no tag name." >&2
+            exit 1
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
       - id: check-version
         name: Check if version has changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.get-latest-release.outputs.release }}
         run: |
-          echo "Latest release version: ${{ steps.get-latest-release.outputs.release }}"
-          if [ "${{ steps.get-latest-release.outputs.release }}" != "$(cat version)" ]; then
+          set -euo pipefail
+          echo "Latest release version: $RELEASE_TAG"
+          saved_version="$(gh api "repos/$GITHUB_REPOSITORY/contents/version" --jq '.content | @base64d')" || exit 1
+          if [[ "$RELEASE_TAG" != "$saved_version" ]]; then
             echo "Version has changed. Starting build process."
             echo "new_release=true" >> "$GITHUB_OUTPUT"
-            exit 0
           else
             echo "Version has not changed. Exiting."
             echo "new_release=false" >> "$GITHUB_OUTPUT"
-            exit 0
           fi
+
+      - name: Checkout Repository
+        if: steps.check-version.outputs.new_release == 'true'
+        uses: actions/checkout@v7
 
       - id: download-release
         if: steps.check-version.outputs.new_release == 'true'
         name: Download Latest Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.get-latest-release.outputs.release }}
         run: |
-          gh release download ${{ steps.get-latest-release.outputs.release }} --repo betacraftuk/legacyfix --pattern "legacyfix-${{ steps.get-latest-release.outputs.release }}.jar"
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --repo betacraftuk/legacyfix --pattern "legacyfix-$RELEASE_TAG.jar"
 
       - name: Build JSON Component
         if: steps.check-version.outputs.new_release == 'true'
         env:
-          version: ${{ steps.get-latest-release.outputs.release }}
+          RELEASE_TAG: ${{ steps.get-latest-release.outputs.release }}
         run: |
-          sha1=$(sha1sum legacyfix-${{ steps.get-latest-release.outputs.release }}.jar | awk '{ print $1 }')
-          size=$(stat -c%s "legacyfix-${{ steps.get-latest-release.outputs.release }}.jar")
-          sed -e "s/{{sha1}}/$sha1/g" -e "s/{{size}}/$size/g" -e "s/{{version}}/$version/g" template/uk.betacraft.legacyfix.json > uk.betacraft.legacyfix.json
-          echo ${version} > version
+          set -euo pipefail
+          jar="legacyfix-$RELEASE_TAG.jar"
+          sha1="$(sha1sum "$jar" | awk '{ print $1 }')"
+          size="$(stat -c%s "$jar")"
+          jq -e --arg sha1 "$sha1" --argjson size "$size" --arg version "$RELEASE_TAG" '
+            .["+agents"][0].downloads.artifact.sha1 = $sha1 |
+            .["+agents"][0].downloads.artifact.size = $size |
+            .["+agents"][0].downloads.artifact.url = "https://github.com/betacraftuk/legacyfix/releases/download/\($version)/legacyfix-\($version).jar" |
+            .["+agents"][0].name = "uk.betacraft:legacyfix:\($version)" |
+            ."version" = $version
+          ' template/uk.betacraft.legacyfix.json > uk.betacraft.legacyfix.json
           cat uk.betacraft.legacyfix.json
-
-      - name: Check JSON Component
-        if: steps.check-version.outputs.new_release == 'true'
-        run: |
-          cat uk.betacraft.legacyfix.json | jq .
+          printf '%s\n' "$RELEASE_TAG" > version
 
       - name: Release JSON Component
         if: steps.check-version.outputs.new_release == 'true'
@@ -69,15 +86,11 @@ jobs:
           files: uk.betacraft.legacyfix.json
           tag_name: "${{ steps.get-latest-release.outputs.release }}"
           name: "LegacyFix JSON Component ${{ steps.get-latest-release.outputs.release }}"
-
-          token: ${{ secrets.GITHUB_TOKEN }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          fail_on_unmatched_files: true
+          token: ${{ github.token }}
 
       - name: Update Version File
         if: steps.check-version.outputs.new_release == 'true'
-        env:
-          version: ${{ steps.get-latest-release.outputs.release }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -86,5 +99,5 @@ jobs:
             echo "No changes to commit."
             exit 0
           fi
-          git commit -m "Update LegacyFix JSON to ${version}"
+          git commit -m "Update LegacyFix JSON to ${{ steps.get-latest-release.outputs.release }}"
           git push

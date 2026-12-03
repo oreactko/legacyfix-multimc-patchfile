@@ -4,12 +4,12 @@
     {
       "downloads": {
         "artifact": {
-          "sha1": "{{sha1}}",
-          "size": {{size}},
-          "url": "https://github.com/betacraftuk/legacyfix/releases/download/{{version}}/legacyfix-{{version}}.jar"
+          "sha1": "sha1",
+          "size": 0,
+          "url": "url"
         }
       },
-      "name": "uk.betacraft:legacyfix:{{version}}"
+      "name": "name"
     }
   ],
   "mainClass": "uk.betacraft.legacyfix.applet.AppletLauncher",
@@ -20,5 +20,5 @@
   ],
   "uid": "uk.betacraft.legacyfix",
   "name": "LegacyFix",
-  "version": "{{version}}"
+  "version": "version"
 }
